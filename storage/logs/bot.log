@@ -1,8 +1,0 @@
-[2026-12-15T13:54:39+06:00] ParseError: syntax error, unexpected token "\"
-[2026-12-15T13:54:50+06:00] ParseError: syntax error, unexpected token "\"
-[2026-12-15T17:21:06+06:00] Error: Class "RegressionTelegram" not found
-[2026-12-15T17:23:46+06:00] TypeError: CMUD\Validator::e(): Argument #1 ($v) must be of type string, null given, called in E:\telegrambot\app\Handlers\CallbackHandler.php on line 21
-[2026-12-16T10:49:33+06:00] RuntimeException at E:\telegrambot\app\Database.php:7: Database is not initialized. Run: php scripts/database.php init | trace: #0 E:\telegrambot\tests\run.php:14 CMUD\Database::connect
-[2026-12-16T10:53:03+06:00] RuntimeException at E:\telegrambot\app\Database.php:7: Database is not initialized. Run: php scripts/database.php init | trace: #0 E:\telegrambot\tests\run.php:14 CMUD\Database::connect
-[2026-12-16T10:59:42+06:00] PDOException at E:\telegrambot\app\Repositories\ChannelRepository.php:8: SQLSTATE[HY000]: General error: 1 no such column: deleted_at | trace: #0 E:\telegrambot\app\Repositories\ChannelRepository.php:8 PDO->prepare | #1 E:\telegrambot\tests\run.php:7 CMUD\Repositories\ChannelRepository->get
-[2026-12-16T12:00:46+06:00] ParseError at E:\telegrambot\app\StudentKeyboard.php:10: syntax error, unexpected token ";", expecting "]" | trace: #0 E:\telegrambot\app\Handlers\MessageHandler.php:11 {closure:E:\telegrambot\bootstrap.php:4} | #1 E:\telegrambot\tests\run.php:19 CMUD\Handlers\MessageHandler->handle

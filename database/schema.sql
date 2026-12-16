@@ -8,4 +8,4 @@ CREATE INDEX idx_requests_user_channel ON join_requests(telegram_user_id,channel
 CREATE INDEX idx_requests_claim ON join_requests(status,decision_started_at);
 CREATE INDEX idx_notifications_status ON admin_notifications(status,updated_at);
 CREATE UNIQUE INDEX idx_one_active_request_per_user_channel ON join_requests(telegram_user_id,channel_id) WHERE status IN ('collecting','pending','processing');
-INSERT INTO schema_migrations(version,applied_at) VALUES(1,CURRENT_TIMESTAMP),(2,CURRENT_TIMESTAMP),(3,CURRENT_TIMESTAMP);
+INSERT INTO schema_migrations(version,applied_at) VALUES(1,CURRENT_TIMESTAMP),(2,CURRENT_TIMESTAMP),(3,CURRENT_TIMESTAMP),(4,CURRENT_TIMESTAMP);

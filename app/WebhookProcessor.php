@@ -14,7 +14,8 @@ final class WebhookProcessor
         $claim = $repo->claimUpdate($id, $leaseSeconds);
         if ($claim['state'] === 'completed') return;
         if ($claim['state'] === 'active') {
-            throw new \RuntimeException('This Telegram update is actively being processed; retry delivery after its lease expires.');
+            $until=$claim['lease_until']??(time()+5);
+            throw new WebhookProcessingBusyException(max(1,min(60,$until-time())));
         }
         $token = $claim['token'];
         if (!is_string($token) || $token === '') {

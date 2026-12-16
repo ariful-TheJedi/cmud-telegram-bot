@@ -2,3 +2,5 @@
 /storage/*.sqlite
 /storage/*.sqlite-*
 /storage/logs/*.log
+/storage/backups/
+/storage/login_attempts.json

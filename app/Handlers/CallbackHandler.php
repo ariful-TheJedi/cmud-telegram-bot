@@ -184,7 +184,7 @@ final class CallbackHandler
         }
 
         try {
-            $channelId = (string) $request['channel_id'];
+            $channelId = (string) $request['telegram_chat_id'];
             $applicantId = (string) $request['telegram_user_id'];
             $confirmed = $action === 'approve'
                 ? $this->tg->approveChatJoinRequest($channelId, $applicantId)

@@ -39,9 +39,11 @@ The invite-link generation action creates a separate join-request link without e
 
 ## Database and migrations
 
-The application defines five tables: `channels`, `join_requests`, `processed_updates`, `admin_notifications`, and `schema_migrations`. Run `php scripts/database.php init` after deploying new code. Future schema changes must be added as forward-only, versioned migrations and reflected in `database/schema.sql`.
+The application defines five tables: `channels`, `join_requests`, `processed_updates`, `admin_notifications`, and `schema_migrations`. Run `php scripts/database.php status` to inspect applied/pending versions and schema compatibility; run `php scripts/database.php backup` for a consistent SQLite snapshot; run `php scripts/database.php init` to apply forward-only migrations. Never reset hosted data for an update. Future schema changes must be versioned and reflected in `database/schema.sql`.
 
 Webhook update claims use a configurable lease (`WEBHOOK_PROCESSING_LEASE_SECONDS`, default 300; accepted range 30–3600 seconds) and a unique fencing token. On deployment, run `php scripts/database.php init` as the PHP-FPM user to apply migrations without resetting existing requests. Older in-progress rows are backfilled with an expiry derived from `started_at`; Telegram retries can then recover abandoned claims. An expired worker cannot complete or release a claim after another worker takes it over.
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for aaPanel/Nginx setup, a safe one-time transition for older checkouts with tracked runtime files, backups, migrations, webhook diagnostics, and rollback steps.
 
 Reset is destructive and requires the full resolved database path as confirmation:
 

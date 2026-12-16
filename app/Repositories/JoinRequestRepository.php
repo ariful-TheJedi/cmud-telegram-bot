@@ -5,7 +5,7 @@ use PDO;
 final class JoinRequestRepository {
  public function __construct(private PDO $db){}
  public function database():PDO{return $this->db;}
- private const VIEW="SELECT r.*,c.telegram_chat_id channel_id,json_extract(COALESCE(r.request_config_json,c.config_json),'$.name') channel_name,COALESCE(r.request_config_json,c.config_json) config_json FROM join_requests r JOIN channels c ON c.id=r.channel_id";
+ private const VIEW="SELECT r.*,c.telegram_chat_id telegram_chat_id,json_extract(COALESCE(r.request_config_json,c.config_json),'$.name') channel_name,COALESCE(r.request_config_json,c.config_json) config_json FROM join_requests r JOIN channels c ON c.id=r.channel_id";
  public function active(string $user,string $channel):?array{$s=$this->db->prepare(self::VIEW." WHERE r.telegram_user_id=? AND c.telegram_chat_id=? AND r.status IN ('collecting','pending','processing') ORDER BY r.id DESC LIMIT 1");$s->execute([$user,$channel]);return $s->fetch()?:null;}
  private function activeByChannelId(string $user,int $channelId):?array{$s=$this->db->prepare(self::VIEW." WHERE r.telegram_user_id=? AND r.channel_id=? AND r.status IN ('collecting','pending','processing') ORDER BY r.id DESC LIMIT 1");$s->execute([$user,$channelId]);return$s->fetch()?:null;}
  public function byId(int $id):?array{$s=$this->db->prepare(self::VIEW.' WHERE r.id=?');$s->execute([$id]);return $s->fetch()?:null;}

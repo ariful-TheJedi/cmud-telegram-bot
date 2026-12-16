@@ -22,7 +22,9 @@ if (!is_array($update) || !isset($update['update_id']) || (!is_int($update['upda
     exit;
 }
 try {
-    $bot = new CMUD\Bot();
+    $db = CMUD\Database::connect();
+    CMUD\Migrator::assertCurrent($db);
+    $bot = new CMUD\Bot(null, $db);
     (new CMUD\WebhookProcessor($bot))->process($update);
     if (isset($update['chat_join_request'])) {
         $request = $update['chat_join_request'];
@@ -36,6 +38,16 @@ try {
     if ($type === 'chat_join_request') $context['channel_id'] = (string)($update['chat_join_request']['chat']['id'] ?? 'unknown');
     log_app_error($e, $context);
     error_log('[telegram-webhook] update_id=' . (string)$update['update_id'] . ' type=' . $type . ' ' . get_class($e) . ': ' . $e->getMessage());
-    http_response_code(500);
+    $status = 500;
+    $retryAfter = 0;
+    if ($e instanceof CMUD\DatabaseSchemaException || $e instanceof CMUD\DatabaseUnavailableException || $e instanceof CMUD\WebhookProcessingBusyException || $e instanceof PDOException) {
+        $status = 503;
+        $retryAfter = $e instanceof CMUD\WebhookProcessingBusyException ? $e->retryAfterSeconds : 60;
+    } elseif ($e instanceof CMUD\Services\TelegramApiException && $e->isRetryable()) {
+        $status = 503;
+        $retryAfter = max(1, min(60, $e->retryAfterSeconds ?? 10));
+    }
+    if ($retryAfter > 0) header('Retry-After: ' . $retryAfter);
+    http_response_code($status);
     echo 'Internal Server Error';
 }
