@@ -19,8 +19,26 @@ if (is_file($envFile)) {
     }
 }
 function envv(string $key, ?string $default = null): ?string { $v = getenv($key); return $v === false ? $default : $v; }
-function log_app_error(Throwable $e): void {
-    $path = APP_ROOT . '/' . (envv('LOG_PATH', 'storage/logs/bot.log') ?: 'storage/logs/bot.log');
+function app_log_path(): string {
+    $configured = envv('LOG_PATH', 'storage/logs/bot.log') ?: 'storage/logs/bot.log';
+    if (str_starts_with($configured, '/') || preg_match('/^[A-Za-z]:[\\\\\/]/', $configured)) return $configured;
+    return APP_ROOT . '/' . $configured;
+}
+function app_log(string $message): void {
+    $path = app_log_path();
+    $line = '[' . date(DATE_ATOM) . '] ' . str_replace(["\r", "\n"], ' ', $message) . PHP_EOL;
+    if (!is_dir(dirname($path)) && !@mkdir(dirname($path), 0750, true) && !is_dir(dirname($path))) {
+        error_log('[cmud-app] Cannot create application log directory: ' . dirname($path));
+        error_log('[cmud-app] ' . trim($line));
+        return;
+    }
+    if (@file_put_contents($path, $line, FILE_APPEND | LOCK_EX) === false) {
+        error_log('[cmud-app] Cannot write application log: ' . $path);
+        error_log('[cmud-app] ' . trim($line));
+    }
+}
+function log_app_error(Throwable $e, array $context = []): void {
+    $path = app_log_path();
     $frames = [];
     foreach (array_slice($e->getTrace(), 0, 12) as $index => $frame) {
         $location = ($frame['file'] ?? '[internal]') . ':' . ($frame['line'] ?? 0);
@@ -28,8 +46,16 @@ function log_app_error(Throwable $e): void {
         $frames[] = '#' . $index . ' ' . $location . ' ' . $call;
     }
     $trace = implode(' | ', $frames);
-    $line = '[' . date(DATE_ATOM) . '] ' . get_class($e) . ' at ' . $e->getFile() . ':' . $e->getLine() . ': ' . $e->getMessage() . ($trace !== '' ? ' | trace: ' . $trace : '') . PHP_EOL;
-    @file_put_contents($path, $line, FILE_APPEND | LOCK_EX);
+    $safeContext = [];
+    foreach (['component', 'update_id', 'update_type', 'channel_id'] as $key) {
+        if (isset($context[$key]) && (is_string($context[$key]) || is_int($context[$key]))) $safeContext[$key] = $key . '=' . preg_replace('/[^A-Za-z0-9_.:-]/', '', (string)$context[$key]);
+    }
+    $line = '[' . date(DATE_ATOM) . '] ' . ($safeContext ? implode(' ', $safeContext) . ' ' : '') . get_class($e) . ' at ' . $e->getFile() . ':' . $e->getLine() . ': ' . $e->getMessage() . ($trace !== '' ? ' | trace: ' . $trace : '') . PHP_EOL;
+    if (!is_dir(dirname($path))) @mkdir(dirname($path), 0750, true);
+    if (@file_put_contents($path, $line, FILE_APPEND | LOCK_EX) === false) {
+        error_log('[cmud-app] Cannot write application log: ' . $path);
+        error_log('[cmud-app] ' . trim($line));
+    }
 }
 date_default_timezone_set(envv('APP_TIMEZONE', 'Asia/Dhaka') ?: 'Asia/Dhaka');
 set_exception_handler(static function (Throwable $e): void {

@@ -55,6 +55,19 @@ Join requests are routed by Telegram chat ID. Applicant identity and approval us
 
 Transport timeouts and Telegram 5xx responses during an approve/reject call are uncertain: the application holds the decision in `processing` for administrator review rather than repeating a potentially completed remote action. Check the Telegram channel's pending requests and reconcile before taking further action. Notification delivery failures do not reverse a confirmed decision.
 
+### Troubleshooting a join request with no bot reply
+
+Run the read-only checks as the same operating-system user as PHP-FPM (aaPanel commonly uses `www`):
+
+```sh
+sudo -u www php scripts/setup.php check
+sudo -u www php scripts/setup.php status
+```
+
+`check` validates the PHP extensions, database schema/integrity, log-directory access, active channel permissions, configured webhook URL and required update types. It does not change Telegram configuration. `status` reports Telegram's latest webhook error; old `last_error_message` values can be historical. Do not run `install` unless the check reports the webhook URL is wrong or you intentionally changed the webhook secret.
+
+After making a new join request, inspect `storage/logs/bot.log`. A `type=chat_join_request ... completed=1` entry means the app handled it. `ignored=channel_not_active` means the Telegram channel ID is not saved as an active channel. `saved_without_private_chat` means Telegram did not provide a temporary private chat for the initial message. A line with `component=webhook` and an exception identifies a processing failure. If no fresh line appears, check the domain's Nginx and PHP-FPM error logs; the request did not reach the updated PHP handler or the PHP worker cannot write the configured app log.
+
 ## Testing
 
 Run `php tests/run.php` for isolated SQLite and mocked Telegram checks. Run `Get-ChildItem -Recurse -File -Filter *.php | Where-Object { $_.FullName -notmatch '\\storage\\' } | ForEach-Object { php -l $_.FullName }` in PowerShell for syntax validation. See [TESTING.md](TESTING.md). These are local mocked checks, not a live Telegram integration test.
