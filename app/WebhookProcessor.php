@@ -10,7 +10,10 @@ final class WebhookProcessor
     {
         $repo = $this->bot->repository();
         $id = (string) $update['update_id'];
-        if (!$repo->updateSeen($id)) return;
+        if (!$repo->updateSeen($id)) {
+            if ($repo->updateState($id) === 'processing') throw new \RuntimeException('This Telegram update is already being processed; retry delivery.');
+            return;
+        }
 
         try {
             $this->bot->handle($update);

@@ -8,6 +8,7 @@ use CMUD\Services\TelegramService as Telegram;
 use CMUD\StudentKeyboard;
 use CMUD\Validator;
 use CMUD\Services\TelegramAdminAuthorization;
+use CMUD\ChannelConfig;
 
 final class CallbackHandler
 {
@@ -96,14 +97,16 @@ final class CallbackHandler
             // Retry the confirmation/unsent notifications after a prior partial failure.
             $this->answerCallback($callbackId, 'Your application has been submitted.');
             $request = $this->repo->byId($requestId) ?? $request;
-            $this->showSubmissionConfirmation($chatId, $messageId);
+            $this->showSubmissionConfirmation($chatId, $messageId, $request);
             $this->notifyAdmins($request);
             return;
         }
 
+        $requestConfig = ChannelConfig::decode((string)$request['config_json']);
         if ($request['status'] !== 'collecting' || $request['conversation_step'] !== 'confirm'
             || !Validator::name((string) ($request['student_name'] ?? ''))
             || !Validator::studentId((string) ($request['student_id'] ?? ''))
+            || ($requestConfig['phone_mode'] === 'required' && Validator::phone((string)($request['phone_number'] ?? '')) === null)
             || (($request['phone_number'] ?? null) !== null && Validator::phone((string)$request['phone_number']) === null)) {
             $this->answerCallback($callbackId, 'Please complete all application details before submitting.');
             return;
@@ -117,15 +120,13 @@ final class CallbackHandler
         // Commit and confirm the student's submission before attempting admin delivery.
         $this->answerCallback($callbackId, 'Submitting your application…');
         $request = $this->repo->byId($requestId) ?? $request;
-        $this->showSubmissionConfirmation($chatId, $messageId);
+        $this->showSubmissionConfirmation($chatId, $messageId, $request);
         $this->notifyAdmins($request);
     }
 
-    private function showSubmissionConfirmation(string $chatId, int $messageId): void
+    private function showSubmissionConfirmation(string $chatId, int $messageId, array $request): void
     {
-        $text = "✅ <b>Application Submitted Successfully!</b>\n\n" .
-            "Your application has been submitted to the CMUD administration for verification.\n\n" .
-            "Please wait for administrator approval. You will receive a notification once your application has been reviewed.";
+        $text = $this->renderMessage($request, 'submitted');
         $this->editMessage($chatId, $messageId, $text, StudentKeyboard::checkStatus());
     }
 
@@ -190,12 +191,15 @@ final class CallbackHandler
                 : $this->tg->declineChatJoinRequest($channelId, $applicantId);
             if ($confirmed !== true) throw new \RuntimeException('Telegram did not confirm the requested decision.');
         } catch (\Throwable $e) {
-            $this->repo->releaseDecision((int) $request['id']);
-            if ($e instanceof TelegramApiException && $e->isRetryable()) throw $e;
+            $uncertain = $e instanceof TelegramApiException && ($e->httpStatus === 0 || $e->httpStatus >= 500);
+            if (!$uncertain) $this->repo->releaseDecision((int) $request['id']);
+            if ($uncertain) throw $e;
             if ($e instanceof TelegramApiException) {
                 error_log('Application #' . $request['id'] . ' Telegram decision failed with HTTP ' . $e->httpStatus . ': ' . $e->description);
             }
-            $this->answerCallback($callbackId, 'Telegram could not complete this decision. The application remains pending.');
+            $retry = $e instanceof TelegramApiException && $e->httpStatus === 429;
+            $message = $retry ? 'Telegram rate limited this action. Retry in '.max(1,$e->retryAfterSeconds??1).' seconds.' : 'Telegram could not complete this decision. The application remains pending.';
+            $this->answerCallback($callbackId, $message);
             return;
         }
 
@@ -212,9 +216,7 @@ final class CallbackHandler
         $this->editMessage($chatId, $messageId, $adminText);
         $this->answerCallback($callbackId, 'Decision recorded.');
 
-        $notice = $newStatus === 'approved'
-            ? "🎉 <b>Congratulations! Your application has been approved.</b>\n\nYou have successfully received access to the CMUD private educational channel.\n\nWelcome to the CMUD learning community."
-            : "Your request to join the CMUD private educational channel has been declined.\n\nFor further assistance, please contact the CMUD administration.";
+        $notice = $this->renderMessage($request, $newStatus);
         try {
             $this->tg->sendMessage(
                 (string) ($request['telegram_private_chat_id'] ?: $request['telegram_user_id']),
@@ -225,6 +227,15 @@ final class CallbackHandler
             if (!$e->isPermanentMessageDeliveryFailure()) throw $e;
             error_log('Permanent applicant decision notification failure for application #' . $request['id'] . ': HTTP ' . $e->httpStatus . ' ' . $e->description);
         }
+    }
+
+    private function renderMessage(array $request, string $key): string
+    {
+        $config=ChannelConfig::decode((string)$request['config_json']);
+        $values=['channel_name'=>(string)($request['channel_name']??''),'student_name'=>(string)($request['student_name']??''),'student_id'=>(string)($request['student_id']??''),'phone_number'=>(string)($request['phone_number']??'Not provided')];
+        $text=(string)$config['messages'][$key];
+        foreach($values as $name=>$value)$text=str_replace('{'.$name.'}',Validator::e($value),$text);
+        return $text;
     }
 
     private function answerCallback(string $id, string $text = ''): void

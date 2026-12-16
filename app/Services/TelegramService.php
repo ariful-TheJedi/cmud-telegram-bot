@@ -53,6 +53,8 @@ class TelegramService
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_TIMEOUT => 20,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
         ]);
 
         $body = curl_exec($ch);
@@ -65,7 +67,7 @@ class TelegramService
             throw new TelegramApiException(
                 $method,
                 0,
-                'Connection failed: ' . ($err !== '' ? $err : 'empty response')
+                'Connection failed: ' . str_replace($this->token, '[redacted]', $err !== '' ? $err : 'empty response')
             );
         }
 
@@ -74,7 +76,7 @@ class TelegramService
 
     private function decodeResponse(string $method, string|false $body, string $err, int $status): array|bool
     {
-        if ($body === false || $err !== '') throw new TelegramApiException($method, 0, 'Connection failed: ' . ($err ?: 'empty response'));
+        if ($body === false || $err !== '') throw new TelegramApiException($method, 0, 'Connection failed: ' . str_replace($this->token, '[redacted]', $err ?: 'empty response'));
         $data = json_decode($body, true);
 
         if (
@@ -86,12 +88,14 @@ class TelegramService
             $desc = is_array($data)
                 ? ($data['description'] ?? 'Telegram API error')
                 : 'Invalid Telegram response';
+            $desc = str_replace($this->token, '[redacted]', (string)$desc);
 
             throw new TelegramApiException(
                 $method,
                 $status,
                 (string) $desc,
-                is_array($data) && isset($data['error_code']) ? (int) $data['error_code'] : null
+                is_array($data) && isset($data['error_code']) ? (int) $data['error_code'] : null,
+                is_array($data) && isset($data['parameters']['retry_after']) ? max(0, (int)$data['parameters']['retry_after']) : null
             );
         }
 
@@ -130,6 +134,19 @@ class TelegramService
             'chat_id' => $chat,
             'user_id' => $user,
         ]);
+    }
+
+    public function createJoinRequestInviteLink(string $chat): string
+    {
+        $result = $this->arrayResult('createChatInviteLink', [
+            'chat_id' => $chat,
+            'creates_join_request' => true,
+        ]);
+        $url = $result['invite_link'] ?? null;
+        if (!is_string($url) || !filter_var($url, FILTER_VALIDATE_URL) || parse_url($url, PHP_URL_SCHEME) !== 'https') {
+            throw new RuntimeException('Telegram returned an invalid invitation link');
+        }
+        return $url;
     }
 
     public function sendMessage(

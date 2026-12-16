@@ -14,7 +14,7 @@ final class JoinRequestHandler {
   [$r,$created]=$this->repo->createActiveIfMissing(['user'=>$uid,'private'=>$priv!==''?$priv:null,'username'=>$from['username']??null,'first'=>$from['first_name']??null,'last'=>$from['last_name']??null,'channel'=>(int)$channelRow['id']]);
   if(!$created)$this->repo->update((int)$r['id'],['telegram_private_chat_id'=>$priv!==''?$priv:null,'telegram_username'=>$from['username']??null,'telegram_first_name'=>$from['first_name']??null,'telegram_last_name'=>$from['last_name']??null]);
   if($r['status']==='collecting'&&$priv!==''){
-   try{$this->tg->sendMessage($priv,(string)$config['messages']['welcome'],StudentKeyboard::afterJoin((string)$config['invitation_link']));}
+   try{$welcome=str_replace('{channel_name}',\CMUD\Validator::e((string)$config['name']),(string)$config['messages']['welcome']);$this->tg->sendMessage($priv,$welcome,StudentKeyboard::afterJoin((string)$config['invitation_link']));}
    catch(TelegramApiException $e){if(!$e->isPermanentMessageDeliveryFailure())throw $e;error_log('Permanent applicant notification failure; join request was saved. '.$e->getMessage());}
   }
  }

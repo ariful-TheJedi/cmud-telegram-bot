@@ -1,60 +1,60 @@
-# CMUD Student Admission Telegram Bot
+# CMUD Telegram Admission Bot
 
-Standalone PHP 8.1+ webhook bot for collecting student details and letting configured administrators manually approve or decline channel join requests in Telegram.
+Standalone PHP 8.1+ webhook application for managing admission requests across multiple private Telegram channels. It uses one bot, one webhook, SQLite, and a protected web administration panel. Students submit their name and Student ID, with phone collection configurable as disabled, optional, or required. Telegram administrators make the final join decision.
 
-## Requirements
+## Before hosting
 
-- PHP 8.1 or later with `curl`, `pdo_sqlite`, `mbstring`, `openssl`, and `json` enabled.
-- An HTTPS URL for Telegram's webhook. The bot must be a channel administrator with permission to invite users.
-- Writable `storage/` directory.
+- PHP 8.1+ with `curl`, `pdo_sqlite`, `mbstring`, `openssl`, and `json`.
+- HTTPS for the public webhook and a writable private `storage/` directory.
+- A bot token from BotFather. Add the bot to each channel as an administrator with invite users permission.
 
-## Configure locally
+## Local setup
 
-1. Copy `.env.example` to `.env` and set the bot token, channel ID, invite link, HTTPS webhook URL, and secret. Keep `.env` private.
-2. Generate a secret using `php scripts/setup.php secret` and put the result in `TELEGRAM_WEBHOOK_SECRET`.
-3. Run `php scripts/setup.php check` after the bot and channel settings are configured.
-4. Point a secure HTTPS tunnel (for example, Cloudflare Tunnel or ngrok) to the local PHP web server. From the project root run `php -S 127.0.0.1:8080 -t public`; set `TELEGRAM_WEBHOOK_URL` to the tunnel URL ending in `/telegramwebhook.php`.
-5. Run `php scripts/setup.php install`. Check it with `php scripts/setup.php status`.
-6. Use a separate Telegram account to request to join the channel, finish the form, and verify the admin message and buttons.
+1. Copy `.env.example` to `.env`. Set the bot token, webhook URL and secret, global administrator Telegram IDs, admin username, and password hash. Generate a password hash with `php -r "echo password_hash('your-long-password', PASSWORD_DEFAULT), PHP_EOL;"`; generate the webhook secret with `php scripts/setup.php secret`.
+2. Initialize SQLite explicitly: `php scripts/database.php init`. Initialization is safe to repeat and applies versioned migrations.
+3. Run the app locally with `php -S 127.0.0.1:8080 -t public` and expose it through an HTTPS tunnel for Telegram. Open `/admin.php`, sign in, and add each channel using its numeric Telegram channel ID. Save the channel as inactive first if Telegram is unavailable. Activation checks the bot identity, channel type, membership and invite permission.
+4. Configure the complete invitation URL and phone mode. Add channel-specific administrator Telegram IDs if needed. Save to activate. Keep the bot token and all private files outside the web document root.
+5. Run `php scripts/setup.php check`, then `php scripts/setup.php install`. Check webhook status with `php scripts/setup.php status`.
+6. Use a separate Telegram account to request to join the test channel and complete the student form. Verify the notification and decision buttons in Telegram.
 
-`php scripts/setup.php remove` removes the webhook while retaining queued Telegram updates.
+## Hosting
 
-## cPanel deployment
+Keep the repository, `.env`, SQLite database, logs and backups outside `public_html`. Configure the domain document root to the project's `public/` directory. If that is not supported, expose only the PHP entry points and point their bootstrap include to the private application path. Deny directory listing and direct access to all non-public files. Use HTTPS and grant only the PHP worker access to `storage/`.
 
-1. Select PHP 8.1+ in cPanel and enable cURL, PDO SQLite, SQLite3, mbstring, OpenSSL and JSON.
-2. Upload the project to a private directory outside `public_html`, such as `/home/ACCOUNT/cmud-telegram-bot`.
-3. Copy `.env.example` to `.env`; fill in the configuration. Use the full channel ID (typically a negative numeric ID for a channel) and a bot token from BotFather. Never add the token to source control.
-4. Keep the project root, `.env`, `storage/`, `database/`, `app/`, and `scripts/` outside the web document root. Make only `public/` web-accessible: configure the domain/subdomain document root to `/home/ACCOUNT/cmud-telegram-bot/public`. If cPanel cannot set a subdirectory document root, place only the public entry point in the web root and change its bootstrap include to the private absolute project path. Do not copy private project files into `public_html`.
-5. Set directory permissions so the PHP account can write to `storage/` (typically 750 or 770, depending on host ownership). Avoid world-writable permissions. Configure Nginx to disable directory listing and deny direct access to files other than `telegramwebhook.php` in the public document root.
-6. Set `TELEGRAM_WEBHOOK_URL` to `https://your-domain.example/telegramwebhook.php`. Generate a secret with `php scripts/setup.php secret`, then save it to `.env`.
-7. From cPanel Terminal, run `php scripts/setup.php check`, then `php scripts/setup.php install`, and verify with `php scripts/setup.php status`. If no Terminal is available, run these scripts with the host's PHP CLI through support-provided access.
-8. Create a cPanel Cron Job to run daily: `php /home/ACCOUNT/cmud-telegram-bot/scripts/cleanup.php`. Choose a quiet time. It marks old incomplete applications expired and prunes old update IDs; submitted records are retained.
-9. Test with a separate Telegram account. The applicant must have started a private bot chat through the join request so the bot can continue messaging after Telegram's limited initial contact window.
+Configure a daily cPanel cron job for cleanup:
 
-## Webhook and data security
+```text
+php /absolute/private/path/cmud-telegram-bot/scripts/cleanup.php
+```
 
-Only `public/` is the intended document root. Configure Nginx to disable directory listings and deny direct access to files other than `telegramwebhook.php`; `.htaccess` rules are not read by Nginx. The endpoint accepts POST only, checks Telegram's secret header using constant-time comparison, limits updates to the configured channel, and deduplicates update IDs. Student-provided fields are HTML-escaped and database access uses PDO prepared statements. Logs exclude student fields and the bot token. Restrict access to `.env`, database, and logs at the hosting layer too.
+To remove a webhook deliberately, run `php scripts/setup.php remove`; pending updates are retained. The application does not install or remove webhooks automatically.
 
-The bot contacts the applicant at `chat_join_request.user_chat_id`, and takes approval/decline actions with `chat_join_request.from.id` as required by Telegram. A failed applicant notification after a confirmed decision does not undo that decision. Requests initiated by a student who has not opened the bot may be impossible to message after Telegram's permitted initial window; `/start` provides a resume path.
+## Admin and channel configuration
 
-## Commands
+The web admin username and password hash are configured by `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`. Telegram global admins are in `TELEGRAM_ADMIN_IDS`; channel admins are configured on each channel. Admin commands are `/pending`, `/approved`, `/rejected`, `/stats`, and `/help`. Web decisions are not provided; review and decide in Telegram.
 
-Student: `/start`, `/status`, `/edit`, `/help`. Applicants must request to join the configured channel before a record can be opened.
+Channel JSON includes a schema version, display name, description, invitation URL, administrator IDs, phone mode, and supported custom messages. Supported message placeholders are `{channel_name}`, `{student_name}`, `{student_id}`, and `{phone_number}`. Dynamic values are HTML-escaped. Each request snapshots its channel configuration when created, so later edits do not change an in-progress application.
 
-Administrator IDs listed in `TELEGRAM_ADMIN_IDS` (comma-separated): `/pending [page]`, `/approved [page]`, `/rejected [page]`, `/stats`, `/help`.
+The invite-link generation action creates a separate join-request link without expiry or member limit. Creating a replacement does not revoke an earlier link. Channel archive only removes the local configuration from active routing; it never changes Telegram membership or deletes the Telegram channel.
 
-Phone numbers are normalized to `+8801XXXXXXXXX`. No student identity, ID ownership, or phone ownership is verified.
+## Database and migrations
 
-## Troubleshooting
+The application defines five tables: `channels`, `join_requests`, `processed_updates`, `admin_notifications`, and `schema_migrations`. Run `php scripts/database.php init` after deploying new code. Future schema changes must be added as forward-only, versioned migrations and reflected in `database/schema.sql`.
 
-- `401 Unauthorized`: check that `TELEGRAM_BOT_TOKEN` is the current BotFather token.
-- `400 Bad Request: chat not found`: verify `TELEGRAM_CHANNEL_ID` and that the bot is in the channel.
-- `403 Forbidden`: the bot was blocked, cannot initiate a private message, or lost channel administrator rights. Have the applicant open the bot and use `/start`; restore bot channel permissions.
-- `429 Too Many Requests`: Telegram rate limited API calls; wait the indicated `retry_after` interval and retry the action. The bot leaves failed administrative decisions pending.
-- Webhook status has a recent error: check HTTPS certificate validity, endpoint reachability, PHP logs, secret header configuration, and write access to `storage/`.
-- SQLite `unable to open database`: confirm the parent directory exists and is writable by the PHP user.
-- For live channel testing, do not use the administrator's account as the applicant; use a separate account.
+Reset is destructive and requires the full resolved database path as confirmation:
 
-## Tests
+```text
+php scripts/database.php reset "RESET:/absolute/path/to/storage/database.sqlite"
+```
 
-Run `php tests/run.php` for the standalone local validation and persistence checks. Run `Get-ChildItem -Recurse -File -Filter *.php | ForEach-Object { php -l $_.FullName }` (PowerShell) or `find . -name '*.php' -print0 | xargs -0 -n1 php -l` (Unix) for syntax checks. These tests do not contact Telegram or claim a live integration test.
+Never run reset against hosted data without first making a backup and confirming the target. Restore using your host's SQLite-safe backup procedure with the application stopped or after checkpointing WAL.
+
+## Telegram behavior and limits
+
+Join requests are routed by Telegram chat ID. Applicant identity and approval use `chat_join_request.from.id`; the initial private message uses `user_chat_id`, which Telegram permits for five minutes while the request is pending. Applicants can use `/start` to resume when they have opened the bot. Required phone collection has no skip path; optional phone collection stores `NULL` when skipped. No OTP or identity ownership checks are performed.
+
+Transport timeouts and Telegram 5xx responses during an approve/reject call are uncertain: the application holds the decision in `processing` for administrator review rather than repeating a potentially completed remote action. Check the Telegram channel's pending requests and reconcile before taking further action. Notification delivery failures do not reverse a confirmed decision.
+
+## Testing
+
+Run `php tests/run.php` for isolated SQLite and mocked Telegram checks. Run `Get-ChildItem -Recurse -File -Filter *.php | Where-Object { $_.FullName -notmatch '\\storage\\' } | ForEach-Object { php -l $_.FullName }` in PowerShell for syntax validation. See [TESTING.md](TESTING.md). These are local mocked checks, not a live Telegram integration test.

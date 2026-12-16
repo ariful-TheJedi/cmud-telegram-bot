@@ -10,7 +10,8 @@ final class TelegramApiException extends RuntimeException
         string $method,
         public readonly int $httpStatus,
         public readonly string $description,
-        public readonly ?int $errorCode = null
+        public readonly ?int $errorCode = null,
+        public readonly ?int $retryAfterSeconds = null
     ) {
         parent::__construct('Telegram ' . $method . ' failed (HTTP ' . $httpStatus . '): ' . $description);
     }
