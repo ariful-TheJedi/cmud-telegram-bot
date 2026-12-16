@@ -1,0 +1,13 @@
+<?php
+declare(strict_types=1);
+namespace CMUD;
+final class StudentKeyboard {
+ public static function welcome(?string $configuredInvite=null):array{$rows=[];$u=self::inviteUrl($configuredInvite);if($u!=='')$rows[]=[['text'=>'🔗 Request to Join Channel','url'=>$u]];$rows[]=[['text'=>'📝 Start Application','callback_data'=>'student:start_application']];$rows[]=[['text'=>'📋 Check Application Status','callback_data'=>'student:status']];$rows[]=[['text'=>'❓ Help & Instructions','callback_data'=>'student:help']];return['inline_keyboard'=>$rows];}
+ public static function afterJoin(?string $configuredInvite=null):array{$rows=[];$u=self::inviteUrl($configuredInvite);if($u!=='')$rows[]=[['text'=>'🔗 Request to Join Channel','url'=>$u]];$rows[]=[['text'=>'📝 Start Application','callback_data'=>'student:start_application']];$rows[]=[['text'=>'📋 Check Application Status','callback_data'=>'student:status']];$rows[]=[['text'=>'❓ Help & Instructions','callback_data'=>'student:help']];return['inline_keyboard'=>$rows];}
+ public static function selectApplications(array $applications):array{$rows=[];foreach($applications as $a)$rows[]=[['text'=>mb_substr((string)($a['channel_name']??'Application').' #'.(int)$a['id'],0,60),'callback_data'=>'student:select:'.(int)$a['id']]];return['inline_keyboard'=>$rows];}
+ public static function skipPhone():array{return['inline_keyboard'=>[[['text'=>'Skip','callback_data'=>'student:skip_phone']]]];}
+ public static function confirm(int $id):array{return['inline_keyboard'=>[[['text'=>'✅ Confirm & Submit','callback_data'=>'submit:'.$id],['text'=>'✏️ Edit Information','callback_data'=>'edit:'.$id]]]];}
+ public static function checkStatus():array{return['inline_keyboard'=>[[['text'=>'📋 Check Application Status','callback_data'=>'student:status']]]];}
+ public static function approved(?string $configuredInvite=null):array{$u=self::inviteUrl($configuredInvite);return$u===''?self::checkStatus():['inline_keyboard'=>[[['text'=>'🔗 Open Channel','url'=>$u]]]];}
+ private static function inviteUrl(?string $configured=null):string{$configured=trim($configured??'');if($configured==='')return'';if(preg_match('~^tg://join\?invite=([^&]+)~i',$configured,$m))return'https://t.me/+'.rawurlencode(rawurldecode($m[1]));if(preg_match('~^tg://resolve\?(.+)$~i',$configured,$m)){parse_str($m[1],$q);$d=trim((string)($q['domain']??''),'/');return$d!==''&&preg_match('/^[A-Za-z0-9_+.-]+$/',$d)?'https://t.me/'.rawurlencode($d):'';}if(str_starts_with(strtolower($configured),'tg:'))return'';$p=parse_url($configured);return is_array($p)&&strtolower((string)($p['scheme']??''))==='https'&&!empty($p['host'])?$configured:'';}
+}
