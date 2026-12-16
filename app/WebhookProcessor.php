@@ -10,16 +10,25 @@ final class WebhookProcessor
     {
         $repo = $this->bot->repository();
         $id = (string) $update['update_id'];
-        if (!$repo->updateSeen($id)) {
-            if ($repo->updateState($id) === 'processing') throw new \RuntimeException('This Telegram update is already being processed; retry delivery.');
-            return;
+        $leaseSeconds = max(30, min(3600, (int) (\envv('WEBHOOK_PROCESSING_LEASE_SECONDS', '300') ?? 300)));
+        $claim = $repo->claimUpdate($id, $leaseSeconds);
+        if ($claim['state'] === 'completed') return;
+        if ($claim['state'] === 'active') {
+            throw new \RuntimeException('This Telegram update is actively being processed; retry delivery after its lease expires.');
+        }
+        $token = $claim['token'];
+        if (!is_string($token) || $token === '') {
+            throw new \RuntimeException('Could not obtain a webhook processing lease.');
         }
 
         try {
             $this->bot->handle($update);
-            $repo->finishSeen($id);
+            if (!$repo->finishSeen($id, $token)) {
+                throw new \RuntimeException('Webhook processing lease expired or was replaced before completion.');
+            }
         } catch (\Throwable $e) {
-            $repo->forgetSeen($id);
+            try{$repo->releaseUpdateClaim($id, $token);}
+            catch(\Throwable $releaseError){\app_log('component=webhook lease_release_failed update_id=' . $id . ' reason=' . $releaseError->getMessage());}
             throw $e;
         }
     }

@@ -5,7 +5,7 @@ use PDO;
 
 final class Migrator
 {
-    public const VERSION=2;
+    public const VERSION=3;
 
     public static function migrate(PDO $db): void
     {
@@ -32,6 +32,22 @@ final class Migrator
                 $db->exec('UPDATE join_requests SET request_config_json=(SELECT config_json FROM channels WHERE channels.id=join_requests.channel_id)');
                 $db->exec("CREATE UNIQUE INDEX idx_one_active_request_per_user_channel ON join_requests(telegram_user_id,channel_id) WHERE status IN ('collecting','pending','processing')");
                 $db->exec("INSERT INTO schema_migrations(version,applied_at) VALUES(2,CURRENT_TIMESTAMP)");
+                $db->commit();
+            } catch(\Throwable $e) { if($db->inTransaction())$db->rollBack();throw $e; }
+        }
+        if($current<3){
+            $db->beginTransaction();
+            try {
+                $db->exec('ALTER TABLE processed_updates ADD COLUMN lease_token TEXT');
+                $db->exec('ALTER TABLE processed_updates ADD COLUMN lease_until INTEGER');
+                $pending=$db->query("SELECT update_id,started_at FROM processed_updates WHERE state='processing'")->fetchAll(PDO::FETCH_ASSOC);
+                $backfill=$db->prepare('UPDATE processed_updates SET lease_until=? WHERE update_id=?');
+                foreach($pending as $row){
+                    try{$expires=(new \DateTimeImmutable((string)$row['started_at']))->getTimestamp()+300;}
+                    catch(\Throwable){$expires=0;}
+                    $backfill->execute([$expires,(string)$row['update_id']]);
+                }
+                $db->exec("INSERT INTO schema_migrations(version,applied_at) VALUES(3,CURRENT_TIMESTAMP)");
                 $db->commit();
             } catch(\Throwable $e) { if($db->inTransaction())$db->rollBack();throw $e; }
         }
