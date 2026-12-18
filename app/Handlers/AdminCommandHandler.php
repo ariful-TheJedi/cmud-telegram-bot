@@ -45,23 +45,40 @@ final class AdminCommandHandler
 
         $statuses = ['/pending' => 'pending', '/approved' => 'approved', '/rejected' => 'rejected'];
         if (!isset($statuses[$cmd])) return;
-        $rows = in_array($user, self::globalIds(), true) ? $this->repo->list($statuses[$cmd], 8, $offset) : $this->repo->listForAdmin($statuses[$cmd], $user, 8, $offset);
+        $rows = $this->repo->listForAdmin($statuses[$cmd], $user, 8, $offset);
         if (!$rows) {
-            $this->tg->sendMessage($chat, 'No applications on this page.');
+            $this->tg->sendMessage($chat, $cmd === '/pending' && $page === 1 ? 'There are no pending applications.' : 'No applications on this page.');
             return;
+        }
+
+        if ($cmd === '/pending') {
+            $counts = $this->repo->pendingCountsForAdmin($user);
+            $summary = 'Pending applications: ' . array_sum(array_column($counts, 'count'));
+            foreach ($counts as $channelCount) {
+                $line = "\n" . Validator::e($channelCount['name']) . ': ' . $channelCount['count'];
+                if (mb_strlen($summary . $line, 'UTF-8') > 3500) {
+                    $this->tg->sendMessage($chat, $summary);
+                    $summary = 'Pending applications by channel (continued):';
+                }
+                $summary .= $line;
+            }
+            $this->tg->sendMessage($chat, $summary);
         }
 
         foreach ($rows as $row) {
             $missing = '[MISSING — check saved application]';
             $name = Validator::e($row['student_name'] ?? null) ?: $missing;
             $studentId = Validator::e($row['student_id'] ?? null) ?: $missing;
-            $phone = Validator::e($row['phone_number'] ?? null) ?: $missing;
-            $text = "<b>Application #{$row['id']}</b>\n{$name}\nStudent ID: {$studentId}\nMobile: {$phone}\nStatus: " . Validator::e((string) $row['status']);
+            $phone = Validator::e($row['phone_number'] ?? null);
+            $submitted = !empty($row['submitted_at']) ? date('Y-m-d H:i', strtotime((string)$row['submitted_at'])) : 'Unknown';
+            $text = "<b>Application #{$row['id']}</b>\nChannel: " . Validator::e((string)($row['channel_name'] ?? 'Admissions')) . "\nStudent: {$name}\nStudent ID: {$studentId}";
+            if ($phone !== '') $text .= "\nPhone: {$phone}";
+            $text .= "\nSubmitted: " . Validator::e($submitted) . "\nStatus: " . Validator::e((string)$row['status']);
             $keyboard = null;
             if ($row['status'] === 'pending') {
                 $keyboard = ['inline_keyboard' => [[
-                    ['text' => '✅ Approve', 'callback_data' => 'approve:' . $row['id']],
-                    ['text' => '❌ Reject', 'callback_data' => 'reject:' . $row['id']],
+                    ['text' => 'Approve', 'callback_data' => 'approve:' . $row['id']],
+                    ['text' => 'Reject', 'callback_data' => 'reject:' . $row['id']],
                 ]]];
             }
             $this->tg->sendMessage($chat, $text, $keyboard);

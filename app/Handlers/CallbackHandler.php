@@ -170,7 +170,7 @@ final class CallbackHandler
 
     private function decide(string $callbackId, string $action, string $userId, string $chatId, int $messageId, array $request): void
     {
-        if (!TelegramAdminAuthorization::allowed($userId,(string)$request['config_json']) || $chatId !== $userId) {
+        if (!TelegramAdminAuthorization::allowed($userId,(string)($request['channel_config_json'] ?? $request['config_json'])) || $chatId !== $userId) {
             $this->answerCallback($callbackId, 'Not authorized.');
             return;
         }
